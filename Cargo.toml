@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/layout"]
+# The firmware only builds for the RP2040 (thumbv6m-none-eabi); it has its own
+# target settings and lock file, see firmware/.cargo/config.toml.
+exclude = ["firmware"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-only"

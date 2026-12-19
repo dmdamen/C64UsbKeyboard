@@ -1,0 +1,6 @@
+[package]
+name = "c64-usb-keyboard-core"
+description = "Matrix, debounce and VICE-positional USB HID reports for the C64 USB Keyboard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

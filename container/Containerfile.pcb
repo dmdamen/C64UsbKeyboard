@@ -1,0 +1,5 @@
+# KiCad for generating, checking and exporting the PCB (./dev pcb).
+FROM registry.fedoraproject.org/fedora:45
+
+RUN dnf -y install --setopt=install_weak_deps=False kicad python3 \
+    && dnf clean all

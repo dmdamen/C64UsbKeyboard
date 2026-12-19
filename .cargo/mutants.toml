@@ -1,0 +1,4 @@
+# cargo-mutants settings (see ./dev mutants).
+# main.rs only prints what layout::write_json formats; its output is checked
+# through write_json's tests.
+exclude_globs = ["**/main.rs"]

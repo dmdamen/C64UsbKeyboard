@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# Development helper. Rust and every other tool run in a podman container, so
+# nothing needs installing on this machine.
+#
+#   ./dev image              build the development image (localhost/c64-usb-keyboard-dev)
+#   ./dev test               fmt + clippy (core and firmware) + all tests with the 95%
+#                            coverage gate (HTML report in target/llvm-cov/html)
+#   ./dev quick [args]       cargo test without coverage, for fast red/green loops
+#   ./dev check              test + firmware build + PCB DRC + mutants on the diff (run before every commit)
+#   ./dev mutants [FILE...]  mutation-test the core crate (or just FILE...): every
+#                            surviving mutant is code no test guards
+#   ./dev mutants --diff     the same, for the lines changed since HEAD
+#   ./dev firmware           build the Pico firmware: target/c64-usb-keyboard.uf2
+#   ./dev flash              build it and copy it to a Pico in BOOTSEL mode (touches the host)
+#   ./dev layout             print the layout and matrix pins as JSON
+#   ./dev run-local [args]   build the layout tool in the container, run it on this machine
+#   ./dev pcb                generate the PCB, fail on any DRC error or unconnected pad, export
+#                            Gerbers and renders to hardware/build/ (renders also to docs/)
+#   ./dev cargo ...          any cargo command inside the container
+#   ./dev shell              interactive shell in the container
+set -euo pipefail
+cd "$(dirname "$0")"
+
+IMAGE=${IMAGE:-localhost/c64-usb-keyboard-dev}
+PCB_IMAGE=${PCB_IMAGE:-localhost/c64-usb-keyboard-pcb}
+COVERAGE_MIN=95
+# main.rs only prints what the core crate formats; the firmware crate is the
+# hardware glue (pins, USB) and only builds for the RP2040, so it has no host tests.
+COVERAGE_IGNORE='crates/[^/]+/src/main\.rs$'
+UF2=target/c64-usb-keyboard.uf2
+
+# in_container [podman options --] command...
+in_container() {
+  local opts=()
+  while [[ $# -gt 0 && $1 != -- ]]; do opts+=("$1"); shift; done
+  [[ ${1:-} == -- ]] && shift
+  podman image exists "$IMAGE" || podman build -t "$IMAGE" -f container/Containerfile container
+  podman run --rm --userns=keep-id --security-opt label=disable \
+    -v "$PWD":/src -v c64-usb-keyboard-cargo:/cargo -w /src \
+    -e CARGO_TERM_COLOR=always "${opts[@]}" "$IMAGE" "$@"
+}
+
+test_all() {
+  in_container -- bash -euc "
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    (cd firmware && cargo fmt --check && cargo clippy --release -- -D warnings)
+    cargo llvm-cov --workspace --html --ignore-filename-regex '$COVERAGE_IGNORE'
+    cargo llvm-cov report --summary-only --ignore-filename-regex '$COVERAGE_IGNORE' \
+      --fail-under-lines $COVERAGE_MIN"
+}
+
+firmware() {
+  in_container -- bash -euc "
+    cd firmware && cargo build --release
+    elf2uf2-rs target/thumbv6m-none-eabi/release/c64-usb-keyboard-firmware ../$UF2"
+  ls -l "$UF2"
+}
+
+# cargo-mutants exits 3 when timeouts (a planted bug made a test hang, so it
+# was caught) were the only trouble: that is a pass.
+run_mutants() {
+  local status=0
+  in_container -- cargo mutants -p c64-usb-keyboard-core --output target --no-shuffle "$@" || status=$?
+  [[ $status == 3 ]] && return 0
+  return "$status"
+}
+
+mutants_diff() {
+  mkdir -p target
+  local paths=(crates/core)
+  {
+    git diff HEAD -- "${paths[@]}" 2>/dev/null || true
+    git ls-files --others --exclude-standard -- "${paths[@]}" | while read -r f; do
+      git diff --no-index /dev/null "$f" || true
+    done
+  } > target/mutants.diff
+  if [[ ! -s target/mutants.diff ]]; then
+    echo "mutants: no core changes since HEAD"
+    return
+  fi
+  run_mutants --in-diff target/mutants.diff
+}
+
+pcb() {
+  podman image exists "$PCB_IMAGE" || podman build -t "$PCB_IMAGE" -f container/Containerfile.pcb container
+  mkdir -p hardware/build docs
+  in_container -- cargo run -q -p c64-usb-keyboard-layout > hardware/build/layout.json
+  podman run --rm --userns=keep-id --security-opt label=disable \
+    -v "$PWD":/src -w /src "$PCB_IMAGE" hardware/build.sh
+  cp hardware/build/top.png docs/pcb-top.png
+  cp hardware/build/bottom.png docs/pcb-bottom.png
+}
+
+case ${1:-} in
+  image)
+    podman build -t "$IMAGE" -f container/Containerfile container
+    ;;
+  test)
+    test_all
+    ;;
+  quick)
+    shift
+    in_container -- cargo test --workspace "$@"
+    ;;
+  check)
+    test_all
+    firmware
+    pcb
+    mutants_diff
+    ;;
+  mutants)
+    shift
+    if [[ ${1:-} == --diff ]]; then
+      mutants_diff
+    else
+      files=()
+      for f in "$@"; do files+=(--file "$f"); done
+      run_mutants "${files[@]}"
+    fi
+    ;;
+  firmware)
+    firmware
+    ;;
+  flash)
+    firmware
+    # The Pico shows up as a USB drive named RPI-RP2 while BOOTSEL is held at plug-in.
+    mount=$(findmnt -rn -o TARGET -S LABEL=RPI-RP2 || true)
+    if [[ -z $mount ]]; then
+      echo "No RPI-RP2 drive mounted: hold BOOTSEL while plugging the Pico in, then retry." >&2
+      exit 1
+    fi
+    cp "$UF2" "$mount/" && sync
+    echo "Flashed $UF2 to $mount; the Pico restarts as \"C64 USB Keyboard\"."
+    ;;
+  layout)
+    in_container -- cargo run -q -p c64-usb-keyboard-layout
+    ;;
+  run-local)
+    shift
+    in_container -- cargo build -q -p c64-usb-keyboard-layout
+    exec target/debug/c64-usb-keyboard-layout "$@"
+    ;;
+  pcb)
+    pcb
+    ;;
+  cargo)
+    shift
+    in_container -- cargo "$@"
+    ;;
+  shell)
+    in_container -it -- bash
+    ;;
+  *)
+    sed -n '2,20p' "$0"
+    exit 1
+    ;;
+esac

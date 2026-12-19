@@ -1,0 +1,9 @@
+[package]
+name = "c64-usb-keyboard-layout"
+description = "Prints the keyboard layout and matrix pins as JSON for the PCB generator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+c64-usb-keyboard-core = { path = "../core" }

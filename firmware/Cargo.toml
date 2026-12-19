@@ -1,0 +1,23 @@
+[package]
+name = "c64-usb-keyboard-firmware"
+description = "RP2040 (Raspberry Pi Pico) firmware for the C64 USB Keyboard"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-only"
+
+[dependencies]
+c64-usb-keyboard-core = { path = "../crates/core" }
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+embedded-hal = "1.0"
+panic-halt = "1.0"
+rp2040-boot2 = "0.3"
+rp2040-hal = { version = "0.12", features = ["rt", "critical-section-impl"] }
+usb-device = "0.3"
+usbd-hid = "0.10"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = true

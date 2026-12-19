@@ -1,0 +1,25 @@
+# Development image for C64 USB Keyboard: Rust for the host tests and the
+# RP2040 firmware, coverage, mutation testing and UF2 conversion, so nothing
+# has to be installed on the host.
+FROM registry.fedoraproject.org/fedora:45
+
+RUN dnf -y install --setopt=install_weak_deps=False \
+      gcc pkgconf-pkg-config git which findutils tar gzip curl diffutils rustup \
+      systemd-devel \
+    && dnf clean all
+
+# Rust from rustup so llvm-tools matches rustc's LLVM (needed by cargo-llvm-cov).
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
+RUN rustup-init -y --no-modify-path --profile minimal \
+      --component clippy,rustfmt,llvm-tools-preview --target thumbv6m-none-eabi \
+    && curl -fsSL https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
+       | tar xz -C /opt/cargo/bin \
+    && curl -fsSL https://github.com/sourcefrog/cargo-mutants/releases/latest/download/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz \
+       | tar xz -C /opt/cargo/bin \
+    && cargo install --locked elf2uf2-rs \
+    && rm -rf /opt/cargo/registry /opt/cargo/git \
+    && chmod -R a+rwX /opt/rustup /opt/cargo
+
+# The dependency cache lives in a volume; keep it out of CARGO_HOME's binaries.
+ENV CARGO_HOME=/cargo PATH=/opt/cargo/bin:$PATH
+WORKDIR /src
