@@ -43,10 +43,20 @@ Letters, digits and space send themselves; SHIFT + CRSR gives up/left, as on the
 | 66 | Cherry MX-compatible switches, 5-pin (PCB mount) |
 | 66 | 1N4148W diodes, SOD-123, on the back (cathode bar as on the silkscreen) |
 | 1 + 1 | PCB-mount (screw-in) stabilizers: 2u (RETURN) and 6.25u (SPACE) |
-| 66 | Keycaps: 56 × 1u, 8 × 1.5u (CTRL, RESTORE, both SHIFTs, F1/F3/F5/F7), 1 × 2u (RETURN), 1 × 6.25u (SPACE) |
+| 66 | Keycaps: 56 × 1u, 8 × 1.5u (CTRL, RESTORE, both SHIFTs, F1/F3/F5/F7), 1 × 2u (RETURN), 1 × 6.25u (SPACE); 3D-printable ones below |
 | 5 | M3 standoffs or screws for a case or bottom plate |
 
 There is no switch plate. PCB-mount switches and screw-in stabilizers hold on their own.
+
+### 3D-printed keycaps
+
+`./dev keycaps` (`hardware/keycaps.py`, run by the FreeCAD flatpak) writes a flat-topped, DSA-like cap for
+every key to `hardware/build/keycaps/`, with Cherry MX stems and stabilizer stems on RETURN and SPACE:
+`<key>.stl` is the cap and `<key>-legend.stl` the 0.6 mm legend inlay. The STLs are print-ready (top face on
+the bed, no supports). For two-colour legends, load a cap and its legend together as one object with two
+parts and give the legend another filament; or print the cap alone and fill the debossed legend with paint.
+`keycaps.FCStd` has the whole keyboard assembled. Print one cap first to check the stem fit and tune
+`CROSS_LENGTH`/`CROSS_WIDTH` in the script if it is too tight or loose.
 
 ## Emulator setup (VICE)
 

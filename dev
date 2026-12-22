@@ -16,6 +16,8 @@
 #   ./dev run-local [args]   build the layout tool in the container, run it on this machine
 #   ./dev pcb                generate the PCB, fail on any DRC error or unconnected pad, export
 #                            Gerbers and renders to hardware/build/ (renders also to docs/)
+#   ./dev keycaps            3D-printable keycaps (STL + FreeCAD model) to hardware/build/keycaps/
+#                            (uses the FreeCAD flatpak, org.freecad.FreeCAD, on the host)
 #   ./dev cargo ...          any cargo command inside the container
 #   ./dev shell              interactive shell in the container
 set -euo pipefail
@@ -92,6 +94,14 @@ pcb() {
   cp hardware/build/bottom.png docs/pcb-bottom.png
 }
 
+keycaps() {
+  mkdir -p hardware/build
+  in_container -- cargo run -q -p c64-usb-keyboard-layout > hardware/build/layout.json
+  flatpak run --filesystem="$PWD/hardware" --command=FreeCADCmd \
+    --env=KEYCAPS_LAYOUT="$PWD/hardware/build/layout.json" --env=KEYCAPS_OUT="$PWD/hardware/build/keycaps" \
+    org.freecad.FreeCAD "$PWD/hardware/keycaps.py"
+}
+
 case ${1:-} in
   image)
     podman build -t "$IMAGE" -f container/Containerfile container
@@ -132,6 +142,9 @@ case ${1:-} in
     fi
     cp "$UF2" "$mount/" && sync
     echo "Flashed $UF2 to $mount; the Pico restarts as \"C64 USB Keyboard\"."
+    ;;
+  keycaps)
+    keycaps
     ;;
   layout)
     in_container -- cargo run -q -p c64-usb-keyboard-layout
